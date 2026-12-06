@@ -768,6 +768,53 @@ h2 {
   letter-spacing: 0.01em;
 }
 
+.filter-settings {
+  margin-bottom: 17px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 9px;
+  color: #716b7b;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.filter-input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid #e8e3ee;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.filter-button {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #8e75ba;
+  border-radius: 9px;
+  background: #9279bc;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.filter-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

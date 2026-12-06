@@ -111,6 +111,28 @@ async function handle(message, sender) {
     return { ok: true, blockShorts: state.preferences.blockShorts };
   }
 
+  if (message?.type === MSG.SET_CONTENT_FILTERS) {
+    if (Array.isArray(message.blockedChannels)) {
+      state.preferences.blockedChannels = [...new Set(message.blockedChannels
+        .filter((item) => typeof item === "string")
+        .map((item) => item.trim().toLowerCase())
+        .filter((item) => item.length > 0 && item.length <= 80))].slice(0, 100);
+    }
+    if (Array.isArray(message.blockedKeywords)) {
+      state.preferences.blockedKeywords = [...new Set(message.blockedKeywords
+        .filter((item) => typeof item === "string")
+        .map((item) => item.trim().toLowerCase())
+        .filter((item) => item.length > 0 && item.length <= 80))].slice(0, 100);
+    }
+    state.preferences.updatedAt = now;
+    await persist(state, now);
+    return {
+      ok: true,
+      blockedChannels: state.preferences.blockedChannels,
+      blockedKeywords: state.preferences.blockedKeywords
+    };
+  }
+
   if (message?.type !== MSG.TICK && message?.type !== MSG.PAUSE) {
     return { ok: false, reason: "type" };
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildSnapshot, defaultState } from "./schema.js";
+import { buildSnapshot, defaultState, matchesContentFilter, normalizeFilterList } from "./schema.js";
 
 function session(id, startedAt, activeMs) {
   return {
@@ -66,4 +66,17 @@ test("snapshot represents empty storage without inventing a historical day", () 
   const snapshot = buildSnapshot(defaultState(now), now);
   assert.equal(snapshot.activeMs, 0);
   assert.equal(snapshot.latestRecordedDay, null);
+});
+
+test("normalizes and matches blocked channels and keywords", () => {
+  const preferences = {
+    blockedChannels: normalizeFilterList(["  Bad Channel  ", "bad channel", "" ]),
+    blockedKeywords: normalizeFilterList([" politics ", "CLICKBAIT", "clickbait"]),
+  };
+
+  assert.deepEqual(preferences.blockedChannels, ["bad channel"]);
+  assert.deepEqual(preferences.blockedKeywords, ["politics", "clickbait"]);
+  assert.equal(matchesContentFilter("Today’s news", "Bad Channel", preferences), true);
+  assert.equal(matchesContentFilter("Avoid this CLICKBAIT headline", "Good Channel", preferences), true);
+  assert.equal(matchesContentFilter("A useful tutorial", "Good Channel", preferences), false);
 });
