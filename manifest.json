@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Mindful Scroll Assistant",
+  "name": "Mind Scroll",
   "version": "0.2.0",
   "description": "Records YouTube active time and playback separately on this device; optional account sync is available after pairing. It does not measure attention.",
   "permissions": ["storage", "alarms"],

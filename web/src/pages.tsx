@@ -48,7 +48,7 @@ import { summarize } from './lib/metrics'
 import { rangeBounds } from './lib/range'
 import { buildReport, downloadText, reportToCsv, type ReportPeriod } from './lib/reports'
 import { getSupabase } from './lib/supabase'
-import { hasVerifiedActiveExtensionDevice } from './lib/extension-onboarding'
+import { hasPendingPairing, hasVerifiedActiveExtensionDevice } from './lib/extension-onboarding'
 import type { ConnectedDevice } from './lib/cloud'
 import {
   CATEGORIES,
@@ -75,6 +75,8 @@ function ExtensionOnboardingStatus({
   cloudStatus,
   devices,
   devicesBelongToUser,
+  currentUserId,
+  pendingPairing,
   isDemo,
   onRefresh,
 }: {
@@ -83,13 +85,17 @@ function ExtensionOnboardingStatus({
   cloudStatus: 'not-configured' | 'loading' | 'ready' | 'error'
   devices: ConnectedDevice[]
   devicesBelongToUser: boolean
+  currentUserId: string | null
+  pendingPairing: { userId: string; expiresAt: string } | null
   isDemo: boolean
   onRefresh: () => void
 }) {
   const isPaired = hasVerifiedActiveExtensionDevice(devices, cloudStatus, devicesBelongToUser)
+  const isPending = hasPendingPairing(pendingPairing, currentUserId)
   const activeDevice = devices.find((device) => device.revokedAt === null)
   const statusVerified = cloudStatus === 'ready'
   const canPair = authMode === 'supabase' && !isDemo
+  const hasRevokedDevice = statusVerified && devicesBelongToUser && devices.some((device) => device.revokedAt !== null)
 
   return (
     <Card className="w-full">
@@ -119,10 +125,16 @@ function ExtensionOnboardingStatus({
                 <Download size={17} aria-hidden="true" />
               </span>
               <div>
-                <h2 className="font-serif text-xl text-ink">{cloudStatus === 'loading' && canPair ? 'Checking browser connection' : 'Connect your browser'}</h2>
+                <h2 className="font-serif text-xl text-ink">
+                  {isPending ? 'Waiting for browser pairing' : hasRevokedDevice ? 'Extension disconnected' : cloudStatus === 'loading' && canPair ? 'Checking browser connection' : 'Connect your browser'}
+                </h2>
                 <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
-                  {statusVerified
-                    ? 'No active extension is paired with this account. Install the extension, then create a secure one-time code in Account & data settings.'
+                  {isPending
+                    ? `A one-time pairing code is active until ${new Date(pendingPairing!.expiresAt).toLocaleTimeString()}. Enter it in the extension popup to finish connecting.`
+                    : hasRevokedDevice
+                      ? 'A previous extension device was revoked. Install or open the extension and create a fresh pairing code to reconnect.'
+                      : statusVerified
+                        ? 'No active extension is paired with this account. Install the extension, then create a secure one-time code in Account & data settings.'
                     : cloudStatus === 'error'
                       ? 'We could not verify the connection status. Refresh the device check or open Account & data settings to review it.'
                       : 'The Chrome extension records local YouTube viewing activity. After installing, pair it to sync activity to this account.'}
@@ -141,9 +153,15 @@ function ExtensionOnboardingStatus({
             ) : null}
           </div>
           <ExtensionInstallActions compact />
+          <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+            <Link className="journal-button inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-line bg-paper-2 px-4 py-2.5 text-sm font-medium text-ink hover:border-[#c5b5dc] hover:bg-sand" to="/app/settings/account">
+              {isPending ? 'Open pairing code' : 'Connect Chrome Extension'} <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+            {isPending ? <Button onClick={onRefresh} type="button" variant="ghost"><RotateCcw size={15} aria-hidden="true" /> Check connection</Button> : null}
+          </div>
           {canPair && statusVerified ? (
             <p className="text-xs leading-5 text-muted md:col-span-2">
-              Once installed, go to <Link className="font-medium text-accent underline underline-offset-2" to="/app/settings/account">Settings → Account &amp; data</Link>, create a pairing code, then enter it in the extension popup under Dashboard sync. Codes expire after five minutes and work once.
+              After installing, use <Link className="font-medium text-accent underline underline-offset-2" to="/app/settings/account">Settings → Account &amp; data</Link> to create a pairing code, then enter it in the extension popup under Dashboard sync. Codes expire after five minutes and work once.
             </p>
           ) : null}
         </div>
@@ -642,7 +660,7 @@ export function ResetPage() {
 }
 
 export function OverviewPage() {
-  const { loadDemo, setIntervention, user, authMode, cloudStatus, cloudError, devices, devicesUserId, refreshCloudData } = useApp()
+  const { loadDemo, setIntervention, user, authMode, cloudStatus, cloudError, devices, devicesUserId, pendingPairing, refreshCloudData } = useApp()
   const bundle = useBundle()
   const { key, setKey, custom, setCustom, range, now } = usePageRange()
   const extensionMode = hasExtensionData(bundle)
@@ -685,6 +703,8 @@ export function OverviewPage() {
           cloudStatus={cloudStatus}
           devices={devices}
           devicesBelongToUser={Boolean(user && devicesUserId === user.id)}
+          currentUserId={user?.id ?? null}
+          pendingPairing={pendingPairing}
           isDemo={Boolean(user?.isDemo)}
           onRefresh={() => void refreshCloudData()}
         />

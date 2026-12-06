@@ -19,7 +19,7 @@
         </div>
         <div>
           <div class="brand-name">Mind Scroll</div>
-          <div class="brand-tagline">Take back your attention.</div>
+          <div class="brand-tagline">YouTube activity, with optional sync.</div>
         </div>
       </div>
       <button id="settingsToggle" class="icon-button" type="button" aria-label="Settings and privacy information" aria-expanded="false" aria-controls="settingsPanel">
@@ -134,10 +134,11 @@
         <span id="syncBadge" class="sync-badge">Not connected</span>
       </div>
       <p id="syncDetail" class="sync-detail">Pair with your Mind Scroll account to sync local activity. Your records remain on this device.</p>
+      <p class="connection-help">For setup, use desktop Chrome: sign in on the Mind Scroll website, open Settings → Account &amp; data, create a pairing code, then paste it below. Codes expire in five minutes and work once.</p>
       <form id="pairingForm" class="pairing-form">
-        <label class="sr-only" for="pairingCode">Paste a pairing code from Settings → Account</label>
-        <input id="pairingCode" class="pairing-input" autocomplete="off" spellcheck="false" placeholder="Paste pairing code" type="text">
-        <button id="pairingButton" class="pairing-button" type="submit">Connect</button>
+        <label class="sr-only" for="pairingCode">Paste the one-time pairing code from Settings → Account &amp; data</label>
+        <input id="pairingCode" class="pairing-input" autocomplete="off" spellcheck="false" placeholder="Paste one-time pairing code" type="text">
+        <button id="pairingButton" class="pairing-button" type="submit">Pair device</button>
       </form>
       <p id="pairingStatus" class="pairing-status" role="status" aria-live="polite"></p>
       <a id="dashboardLink" class="dashboard-link" href="#" target="_blank" rel="noopener" hidden>Open Mind Scroll dashboard</a>

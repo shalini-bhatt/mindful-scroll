@@ -180,7 +180,9 @@ function showSyncState(sync) {
     ? "Activity is stored locally and synced to your account when connected."
     : "Your data stays on your device unless you pair to sync.";
   if (state === "not-connected") {
-    syncDetail.textContent = "Pair with your Mind Scroll account to sync local activity. Your records remain on this device.";
+    syncDetail.textContent = "Not paired. Local activity stays on this device until you connect an account.";
+  } else if (state === "authentication-expired" && !sync.lastError) {
+    syncDetail.textContent = "This device needs a new pairing code. Local activity remains queued.";
   } else if (sync.lastError) {
     syncDetail.textContent = sync.lastError;
   } else if (sync.lastSuccessAt) {
@@ -286,16 +288,21 @@ pairingForm.addEventListener("submit", async (event) => {
     if (!granted) throw new Error("Allow access to the displayed Supabase project origin to connect this device.");
 
     pairingStatus.textContent = "Pairing this extension securely…";
-    const response = await fetch(`${pairing.supabaseUrl}/functions/v1/pairing`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "apikey": pairing.anonKey },
-      body: JSON.stringify({
-        action: "redeem",
-        code: pairing.code,
-        deviceName: pairing.deviceName,
-        extensionVersion: chrome.runtime.getManifest().version,
-      }),
-    });
+    let response;
+    try {
+      response = await fetch(`${pairing.supabaseUrl}/functions/v1/pairing`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "apikey": pairing.anonKey },
+        body: JSON.stringify({
+          action: "redeem",
+          code: pairing.code,
+          deviceName: pairing.deviceName,
+          extensionVersion: chrome.runtime.getManifest().version,
+        }),
+      });
+    } catch {
+      throw new Error("Could not reach the pairing service. Check your connection and try again. Your local activity remains on this device.");
+    }
     const result = await response.json().catch(() => null);
     if (!response.ok || result?.ok !== true) {
       throw new Error(result?.error === "invalid_expired_or_used_code"
@@ -316,9 +323,13 @@ pairingForm.addEventListener("submit", async (event) => {
       deviceToken: result.deviceToken.toLowerCase(),
       status: "queued",
     };
-    await chrome.storage.local.set({ [SYNC_STORAGE_KEY]: sync });
+    try {
+      await chrome.storage.local.set({ [SYNC_STORAGE_KEY]: sync });
+    } catch {
+      throw new Error("The pairing service accepted this code, but Chrome could not save the connection. Check Account & data; if this device appears there, revoke it and create a fresh code.");
+    }
     pairingCodeInput.value = "";
-    pairingStatus.textContent = "Connected. Your local activity will now sync automatically.";
+    pairingStatus.textContent = "Successfully paired. Sync will retry automatically; local activity stays queued until acknowledged.";
     showSyncState(sync);
     chrome.runtime.sendMessage({ type: MSG.SYNC_NOW }, () => {
       void chrome.runtime.lastError;

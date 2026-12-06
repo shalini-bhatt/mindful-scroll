@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { hasVerifiedActiveExtensionDevice, normalizeHttpsUrl, resolveExtensionInstallConfig } from './extension-onboarding'
+import { DEFAULT_EXTENSION_BETA_ZIP_URL, hasPendingPairing, hasVerifiedActiveExtensionDevice, normalizeDownloadUrl, normalizeHttpsUrl, resolveExtensionInstallConfig } from './extension-onboarding'
 import { publicSharePayload, sharePublicSite } from './sharing'
 
 describe('extension onboarding configuration', () => {
@@ -7,7 +7,9 @@ describe('extension onboarding configuration', () => {
     expect(normalizeHttpsUrl('https://chromewebstore.google.com/detail/example')).toBe('https://chromewebstore.google.com/detail/example')
     expect(normalizeHttpsUrl('http://example.com/package.zip')).toBeNull()
     expect(normalizeHttpsUrl('javascript:alert(1)')).toBeNull()
-    expect(resolveExtensionInstallConfig({})).toEqual({ chromeWebStoreUrl: null, betaZipUrl: null })
+    expect(normalizeDownloadUrl('/downloads/mind-scroll-extension-beta.zip')).toBe('/downloads/mind-scroll-extension-beta.zip')
+    expect(normalizeDownloadUrl('//example.com/file.zip')).toBeNull()
+    expect(resolveExtensionInstallConfig({})).toEqual({ chromeWebStoreUrl: null, betaZipUrl: DEFAULT_EXTENSION_BETA_ZIP_URL })
   })
 
   it('reports paired only when an active device is present', () => {
@@ -17,6 +19,15 @@ describe('extension onboarding configuration', () => {
     expect(hasVerifiedActiveExtensionDevice([{ revokedAt: null }], 'ready', false)).toBe(false)
     expect(hasVerifiedActiveExtensionDevice([{ revokedAt: null }], 'loading', true)).toBe(false)
     expect(hasVerifiedActiveExtensionDevice([{ revokedAt: null }], 'error', true)).toBe(false)
+  })
+
+  it('only reports an unexpired pairing challenge for its owning account', () => {
+    const now = Date.parse('2026-12-06T12:00:00.000Z')
+    const pending = { userId: 'account-a', expiresAt: '2026-12-06T12:05:00.000Z' }
+    expect(hasPendingPairing(pending, 'account-a', now)).toBe(true)
+    expect(hasPendingPairing(pending, 'account-b', now)).toBe(false)
+    expect(hasPendingPairing(pending, 'account-a', now + 5 * 60_000)).toBe(false)
+    expect(hasPendingPairing(null, 'account-a', now)).toBe(false)
   })
 })
 

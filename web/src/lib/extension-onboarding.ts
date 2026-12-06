@@ -5,6 +5,8 @@ type InstallEnvironment = {
   VITE_EXTENSION_BETA_ZIP_URL?: string
 }
 
+export const DEFAULT_EXTENSION_BETA_ZIP_URL = '/downloads/mind-scroll-extension-beta.zip'
+
 export type ExtensionInstallConfig = {
   chromeWebStoreUrl: string | null
   betaZipUrl: string | null
@@ -21,10 +23,17 @@ export function normalizeHttpsUrl(value: string | undefined): string | null {
   }
 }
 
+export function normalizeDownloadUrl(value: string | undefined): string | null {
+  if (!value?.trim()) return null
+  const trimmed = value.trim()
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('\\')) return trimmed
+  return normalizeHttpsUrl(trimmed)
+}
+
 export function resolveExtensionInstallConfig(environment: InstallEnvironment): ExtensionInstallConfig {
   return {
     chromeWebStoreUrl: normalizeHttpsUrl(environment.VITE_CHROME_WEB_STORE_URL),
-    betaZipUrl: normalizeHttpsUrl(environment.VITE_EXTENSION_BETA_ZIP_URL),
+    betaZipUrl: normalizeDownloadUrl(environment.VITE_EXTENSION_BETA_ZIP_URL) ?? DEFAULT_EXTENSION_BETA_ZIP_URL,
   }
 }
 
@@ -40,4 +49,14 @@ export function hasVerifiedActiveExtensionDevice(
   belongsToCurrentAccount: boolean,
 ): boolean {
   return status === 'ready' && belongsToCurrentAccount && hasActiveExtensionDevice(devices)
+}
+
+export function hasPendingPairing(
+  pending: { userId: string; expiresAt: string } | null,
+  currentUserId: string | null,
+  now = Date.now(),
+): boolean {
+  if (!pending || !currentUserId || pending.userId !== currentUserId) return false
+  const expiry = Date.parse(pending.expiresAt)
+  return Number.isFinite(expiry) && expiry > now
 }

@@ -51,6 +51,7 @@ type AppContextValue = {
   cloudError: string | null
   devices: ConnectedDevice[]
   devicesUserId: string | null
+  pendingPairing: { userId: string; expiresAt: string } | null
   notice: string | null
   clearNotice: () => void
   signUp: (input: { name: string; email: string; password: string }) => Promise<string | null>
@@ -119,6 +120,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [cloudActivity, setCloudActivity] = useState<ImportedActivityData | null>(null)
   const [devices, setDevices] = useState<ConnectedDevice[]>([])
   const [devicesUserId, setDevicesUserId] = useState<string | null>(null)
+  const [pendingPairing, setPendingPairing] = useState<{ userId: string; expiresAt: string } | null>(null)
   const [cloudStatus, setCloudStatus] = useState<'not-configured' | 'loading' | 'ready' | 'error'>('not-configured')
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(configError)
@@ -229,6 +231,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCloudActivity(activity)
       setDevices(connectedDevices)
       setDevicesUserId(user.id)
+      if (connectedDevices.some((device) => device.revokedAt === null)) {
+        setPendingPairing((current) => current?.userId === user.id ? null : current)
+      }
       setCloudStatus('ready')
       setBundle((current) => {
         if (!current || userRef.current?.id !== user.id) return current
@@ -291,6 +296,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     cloudError,
     devices,
     devicesUserId,
+    pendingPairing,
     notice,
     clearNotice: () => setNotice(null),
     async signUp({ name, email, password }) {
@@ -524,7 +530,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!user || user.isDemo) throw new Error('Sign in with a Supabase account to connect the extension.')
       const supabase = getSupabase()
       if (!supabase) throw new Error('Configure Supabase before pairing an extension.')
-      return createPairingChallenge(supabase, label.trim() || 'Chrome extension', window.location.origin)
+      const challenge = await createPairingChallenge(supabase, label.trim() || 'Chrome extension', window.location.origin)
+      setPendingPairing({ userId: user.id, expiresAt: challenge.expiresAt })
+      return challenge
     },
     async revokeDevice(id) {
       if (!user || user.isDemo) return 'Sign in with your account to manage connected devices.'
@@ -646,7 +654,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (error) return `Profiles could not be read: ${error.message}`
       return 'The profiles query succeeded under the signed-in session. An empty result is normal before the migration creates your row. This check does not verify that extension pairing or sync functions have been deployed.'
     },
-  }), [authMode, bundle, cloudActivity, cloudError, cloudStatus, commit, configError, devices, devicesUserId, notice, ready, refreshCloudData, user])
+  }), [authMode, bundle, cloudActivity, cloudError, cloudStatus, commit, configError, devices, devicesUserId, notice, pendingPairing, ready, refreshCloudData, user])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }
