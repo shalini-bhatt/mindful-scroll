@@ -3,6 +3,8 @@
 interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string
   readonly VITE_SUPABASE_ANON_KEY?: string
+  readonly VITE_CHROME_WEB_STORE_URL?: string
+  readonly VITE_EXTENSION_BETA_ZIP_URL?: string
 }
 
 interface ImportMeta {

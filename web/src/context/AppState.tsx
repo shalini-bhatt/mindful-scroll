@@ -50,6 +50,7 @@ type AppContextValue = {
   cloudStatus: 'not-configured' | 'loading' | 'ready' | 'error'
   cloudError: string | null
   devices: ConnectedDevice[]
+  devicesUserId: string | null
   notice: string | null
   clearNotice: () => void
   signUp: (input: { name: string; email: string; password: string }) => Promise<string | null>
@@ -117,6 +118,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [bundle, setBundle] = useState<UserBundle | null>(null)
   const [cloudActivity, setCloudActivity] = useState<ImportedActivityData | null>(null)
   const [devices, setDevices] = useState<ConnectedDevice[]>([])
+  const [devicesUserId, setDevicesUserId] = useState<string | null>(null)
   const [cloudStatus, setCloudStatus] = useState<'not-configured' | 'loading' | 'ready' | 'error'>('not-configured')
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(configError)
@@ -209,11 +211,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!supabase || !user || user.isDemo) {
       setCloudActivity(null)
       setDevices([])
+      setDevicesUserId(null)
       setCloudStatus('not-configured')
       setCloudError(null)
       return
     }
     setCloudStatus('loading')
+    setDevicesUserId(null)
     setCloudError(null)
     try {
       const [activity, connectedDevices, accountPreferences] = await Promise.all([
@@ -224,6 +228,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (userRef.current?.id !== user.id || userRef.current.isDemo) return
       setCloudActivity(activity)
       setDevices(connectedDevices)
+      setDevicesUserId(user.id)
       setCloudStatus('ready')
       setBundle((current) => {
         if (!current || userRef.current?.id !== user.id) return current
@@ -247,6 +252,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
     } catch (error) {
       if (userRef.current?.id !== user.id || userRef.current.isDemo) return
+      setDevicesUserId(null)
       setCloudStatus('error')
       setCloudError(error instanceof Error ? error.message : String(error))
     }
@@ -256,6 +262,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!user || user.isDemo || !getSupabase()) {
       setCloudActivity(null)
       setDevices([])
+      setDevicesUserId(null)
       setCloudStatus('not-configured')
       setCloudError(null)
       return
@@ -283,6 +290,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     cloudStatus,
     cloudError,
     devices,
+    devicesUserId,
     notice,
     clearNotice: () => setNotice(null),
     async signUp({ name, email, password }) {
@@ -638,7 +646,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (error) return `Profiles could not be read: ${error.message}`
       return 'The profiles query succeeded under the signed-in session. An empty result is normal before the migration creates your row. This check does not verify that extension pairing or sync functions have been deployed.'
     },
-  }), [authMode, bundle, cloudActivity, cloudError, cloudStatus, commit, configError, devices, notice, ready, refreshCloudData, user])
+  }), [authMode, bundle, cloudActivity, cloudError, cloudStatus, commit, configError, devices, devicesUserId, notice, ready, refreshCloudData, user])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { matchRoutes, Navigate } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { createAppRoutes } from './app-routes'
+import { InstallGuide } from './components/InstallGuide'
 import { AuthCallbackPage, ResetPage } from './pages'
 
 describe('application authentication routes', () => {
@@ -24,5 +25,9 @@ describe('application authentication routes', () => {
     const routes = createAppRoutes(false, '/login')
     expect(matchRoutes(routes, '/auth/callback')?.[0].route.element).toMatchObject({ type: AuthCallbackPage })
     expect(matchRoutes(routes, '/reset')?.[0].route.element).toMatchObject({ type: ResetPage })
+  })
+
+  it('keeps the installation guide publicly reachable', () => {
+    expect(matchRoutes(createAppRoutes(false, '/login'), '/install')?.[0].route.element).toMatchObject({ type: InstallGuide })
   })
 })

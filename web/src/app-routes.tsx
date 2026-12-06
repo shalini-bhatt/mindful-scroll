@@ -1,5 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
+import { InstallGuide } from './components/InstallGuide'
 import {
   AccessPage,
   AuthCallbackPage,
@@ -22,6 +23,7 @@ export function createAppRoutes(hasWorkspace: boolean, entry: '/app' | '/login')
     { path: '/signup', element: hasWorkspace ? <Navigate to="/app" replace /> : <AccessPage mode="signup" /> },
     { path: '/auth/callback', element: <AuthCallbackPage /> },
     { path: '/reset', element: <ResetPage /> },
+    { path: '/install', element: <InstallGuide /> },
     {
       path: '/app',
       element: hasWorkspace ? <AppShell /> : <Navigate to="/login" replace />,

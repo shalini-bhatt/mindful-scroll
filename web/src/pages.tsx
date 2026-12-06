@@ -27,6 +27,8 @@ import {
 } from 'recharts'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { DateFilter } from './components/DateFilter'
+import { ExtensionInstallActions } from './components/ExtensionInstallActions'
+import { ShareMindScroll } from './components/ShareMindScroll'
 import { Banner, Button, Card, controlClass, Field, JournalTitle, Logo, PageHeader } from './components/ui'
 import { useApp, useBundle, type ImportResult } from './context/AppState'
 import {
@@ -46,6 +48,8 @@ import { summarize } from './lib/metrics'
 import { rangeBounds } from './lib/range'
 import { buildReport, downloadText, reportToCsv, type ReportPeriod } from './lib/reports'
 import { getSupabase } from './lib/supabase'
+import { hasVerifiedActiveExtensionDevice } from './lib/extension-onboarding'
+import type { ConnectedDevice } from './lib/cloud'
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -63,6 +67,89 @@ const chartTooltipStyle = {
     fontSize: 12,
   },
   labelStyle: { color: '#777181' },
+}
+
+function ExtensionOnboardingStatus({
+  authMode,
+  cloudError,
+  cloudStatus,
+  devices,
+  devicesBelongToUser,
+  isDemo,
+  onRefresh,
+}: {
+  authMode: 'local' | 'supabase'
+  cloudError: string | null
+  cloudStatus: 'not-configured' | 'loading' | 'ready' | 'error'
+  devices: ConnectedDevice[]
+  devicesBelongToUser: boolean
+  isDemo: boolean
+  onRefresh: () => void
+}) {
+  const isPaired = hasVerifiedActiveExtensionDevice(devices, cloudStatus, devicesBelongToUser)
+  const activeDevice = devices.find((device) => device.revokedAt === null)
+  const statusVerified = cloudStatus === 'ready'
+  const canPair = authMode === 'supabase' && !isDemo
+
+  return (
+    <Card className="w-full">
+      {isPaired && activeDevice ? (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#dce9df] bg-[#edf4ee] text-[#62816e]">
+              <ShieldCheck size={18} aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="font-serif text-xl text-ink">Browser connected</h2>
+              <p className="mt-1 text-sm text-muted">{activeDevice.name} is paired to this account.</p>
+              <p className="mt-1 text-xs text-muted">
+                {activeDevice.lastSuccessfulSyncAt
+                  ? `Last synced ${new Date(activeDevice.lastSuccessfulSyncAt).toLocaleString()}.`
+                  : 'Paired and waiting for its first successful sync.'}
+              </p>
+            </div>
+          </div>
+          <Link className="text-sm font-medium text-accent underline decoration-[#c9b8f0] underline-offset-4 hover:text-ink" to="/app/settings/account">Manage devices</Link>
+        </div>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
+          <div>
+            <div className="flex items-start gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-sand text-accent">
+                <Download size={17} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-serif text-xl text-ink">{cloudStatus === 'loading' && canPair ? 'Checking browser connection' : 'Connect your browser'}</h2>
+                <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
+                  {statusVerified
+                    ? 'No active extension is paired with this account. Install the extension, then create a secure one-time code in Account & data settings.'
+                    : cloudStatus === 'error'
+                      ? 'We could not verify the connection status. Refresh the device check or open Account & data settings to review it.'
+                      : 'The Chrome extension records local YouTube viewing activity. After installing, pair it to sync activity to this account.'}
+                </p>
+              </div>
+            </div>
+            {!canPair ? (
+              <div className="mt-4">
+                <Banner tone="warn">Pairing requires a Supabase-authenticated account. Sample workspaces and local browser accounts cannot sync extension activity.</Banner>
+              </div>
+            ) : null}
+            {cloudError ? <div className="mt-4"><Banner tone="warn">Device status could not be loaded: {cloudError}</Banner></div> : null}
+            {cloudStatus === 'loading' && canPair ? <p className="mt-3 text-xs text-muted" role="status">Checking connected devices…</p> : null}
+            {cloudStatus === 'error' && canPair ? (
+              <Button className="mt-3" onClick={onRefresh} type="button" variant="secondary"><RotateCcw size={15} aria-hidden="true" /> Refresh status</Button>
+            ) : null}
+          </div>
+          <ExtensionInstallActions compact />
+          {canPair && statusVerified ? (
+            <p className="text-xs leading-5 text-muted md:col-span-2">
+              Once installed, go to <Link className="font-medium text-accent underline underline-offset-2" to="/app/settings/account">Settings → Account &amp; data</Link>, create a pairing code, then enter it in the extension popup under Dashboard sync. Codes expire after five minutes and work once.
+            </p>
+          ) : null}
+        </div>
+      )}
+    </Card>
+  )
 }
 
 function usePageRange() {
@@ -389,8 +476,12 @@ export function AccessPage({ mode }: { mode: 'login' | 'signup' }) {
             Mind Scroll helps you understand recorded viewing time and notice patterns, so you can make more intentional choices without judgment.
           </p>
           <p className="mt-7 max-w-lg border-l-2 border-[#d6c8e8] pl-4 text-sm leading-6 text-muted">
-            Pair the companion Chrome extension from Settings to sync its local YouTube activity when the configured backend is deployed. You can also explore fictional sample data or import an activity file.
+            The Chrome extension records local YouTube viewing activity so you can review it here. Pair it securely to sync with your account, or explore fictional sample data without installing anything.
           </p>
+          <div className="mt-6 flex flex-col items-start gap-4">
+            <ExtensionInstallActions />
+            <ShareMindScroll />
+          </div>
         </section>
 
         <Card className="p-6 sm:p-8">
@@ -551,7 +642,7 @@ export function ResetPage() {
 }
 
 export function OverviewPage() {
-  const { loadDemo, setIntervention } = useApp()
+  const { loadDemo, setIntervention, user, authMode, cloudStatus, cloudError, devices, devicesUserId, refreshCloudData } = useApp()
   const bundle = useBundle()
   const { key, setKey, custom, setCustom, range, now } = usePageRange()
   const extensionMode = hasExtensionData(bundle)
@@ -587,6 +678,18 @@ export function OverviewPage() {
         title="Your week, at a glance."
         text="Recorded watch time, content mix, and one gentle note to help you reflect."
       />
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <ExtensionOnboardingStatus
+          authMode={authMode}
+          cloudError={cloudError}
+          cloudStatus={cloudStatus}
+          devices={devices}
+          devicesBelongToUser={Boolean(user && devicesUserId === user.id)}
+          isDemo={Boolean(user?.isDemo)}
+          onRefresh={() => void refreshCloudData()}
+        />
+        <ShareMindScroll />
+      </div>
       <div className="mb-5"><DataModeNotice /></div>
       <RangeControls value={key} custom={custom} onChange={setKey} onCustom={setCustom} />
 
