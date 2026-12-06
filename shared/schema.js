@@ -23,6 +23,7 @@ export const MSG = {
   TICK: "mindful-tick",
   PAUSE: "mindful-pause",
   SET_BLOCK_SHORTS: "mindful-set-block-shorts",
+  SET_CONTENT_FILTERS: "mindful-set-content-filters",
   GET_SNAPSHOT: "mindful-get-snapshot",
   SYNC_NOW: "mindful-sync-now",
   CLEAR_LOCAL_ACTIVITY: "mindful-clear-local-activity"
@@ -41,6 +42,8 @@ export function defaultState(now = Date.now()) {
     preferences: {
       schemaVersion: SCHEMA_VERSION,
       blockShorts: false,
+      blockedChannels: [],
+      blockedKeywords: [],
       sessionGapMs: SESSION_GAP_MS,
       updatedAt: now
     },
@@ -63,6 +66,8 @@ export function normalizeState(raw, now = Date.now()) {
   if (!raw.runtime || typeof raw.runtime !== "object") return defaultState(now);
   raw.preferences.schemaVersion = SCHEMA_VERSION;
   raw.preferences.blockShorts = raw.preferences.blockShorts === true;
+  raw.preferences.blockedChannels = normalizeFilterList(raw.preferences.blockedChannels);
+  raw.preferences.blockedKeywords = normalizeFilterList(raw.preferences.blockedKeywords);
   raw.preferences.sessionGapMs = SESSION_GAP_MS;
   raw.preferences.updatedAt = Number(raw.preferences.updatedAt) || now;
   raw.runtime.openSessionId = typeof raw.runtime.openSessionId === "string" ? raw.runtime.openSessionId : null;
@@ -396,7 +401,9 @@ function summarizeDay(state, sessions, dayStart) {
     shortsPlayed: unique(shorts),
     videosPlayed: unique(watch),
     sessions: daySessions.length,
-    blockShorts: state.preferences.blockShorts === true
+    blockShorts: state.preferences.blockShorts === true,
+    blockedChannels: state.preferences.blockedChannels,
+    blockedKeywords: state.preferences.blockedKeywords
   };
 }
 
@@ -433,4 +440,22 @@ export function formatDuration(milliseconds) {
   if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
   if (minutes > 0) return `${minutes}m ${seconds}s`;
   return `${seconds}s`;
+}
+
+export function normalizeFilterList(value, maxItems = 100, maxLength = 80) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value
+    .filter((item) => typeof item === "string")
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => item.length > 0 && item.length <= maxLength))]
+    .slice(0, maxItems);
+}
+
+export function matchesContentFilter(title, channel, preferences) {
+  const haystack = `${typeof title === "string" ? title : ""} ${typeof channel === "string" ? channel : ""}`.toLowerCase();
+  const channels = normalizeFilterList(preferences?.blockedChannels);
+  const keywords = normalizeFilterList(preferences?.blockedKeywords);
+  const channelName = typeof channel === "string" ? channel.trim().toLowerCase() : "";
+  return channels.some((blocked) => channelName === blocked)
+    || keywords.some((keyword) => haystack.includes(keyword));
 }

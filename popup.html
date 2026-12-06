@@ -176,6 +176,19 @@
       <p id="exportStatus" class="export-status" role="status" aria-live="polite"></p>
     </section>
 
+    <div class="filter-settings">
+      <label class="filter-field" for="blockedChannels">
+        <span>Blocked channels</span>
+        <input id="blockedChannels" class="filter-input" type="text" autocomplete="off" placeholder="Channel name, separated by commas">
+      </label>
+      <label class="filter-field" for="blockedKeywords">
+        <span>Blocked keywords</span>
+        <input id="blockedKeywords" class="filter-input" type="text" autocomplete="off" placeholder="Keyword, separated by commas">
+      </label>
+      <button id="saveFilters" class="filter-button" type="button">Save content filters</button>
+      <p id="filterStatus" class="inline-status" role="status" aria-live="polite"></p>
+    </div>
+
     <footer class="footer">
       <span class="privacy-indicator" aria-hidden="true">
         <svg viewBox="0 0 16 16" fill="none"><path d="M8 1.8 13 4v3.7c0 3.1-2.1 5.2-5 6.6-2.9-1.4-5-3.5-5-6.6V4l5-2.2Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="m5.8 7.8 1.5 1.5 3-3.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>

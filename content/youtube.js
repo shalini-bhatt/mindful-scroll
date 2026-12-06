@@ -33,6 +33,8 @@
   let hideTimer = null;
   let boundVideo = null;
   let videoWaiting = false;
+  let blockedChannels = [];
+  let blockedKeywords = [];
 
   function runtimeAlive() {
     return Boolean(chrome.runtime?.id);
@@ -172,29 +174,37 @@
   }
 
   function hideShelves() {
-    if (!blockShorts) {
-      restoreShelves();
-      return;
-    }
-    for (const link of document.querySelectorAll('a[href*="/shorts/"]')) {
-      if (link.closest(PLAYER_SELECTOR)) continue;
-      const card = link.closest(CARD_SELECTOR);
-      if (!card || card.closest(PLAYER_SELECTOR) || card.dataset.mindfulHidden === "1") continue;
-      card.dataset.mindfulHidden = "1";
-      card.dataset.mindfulDisplay = card.style.display || "";
-      card.style.display = "none";
+    for (const card of document.querySelectorAll(CARD_SELECTOR)) {
+      if (card.closest(PLAYER_SELECTOR)) continue;
+      const shouldHide = (blockShorts
+          && Boolean(card.querySelector('a[href*="/shorts/"]')))
+        || matchesContentFilter(card);
+      if (shouldHide) {
+        if (card.dataset.mindfulHidden !== "1") {
+          card.dataset.mindfulHidden = "1";
+          card.dataset.mindfulDisplay = card.style.display || "";
+        }
+        card.style.display = "none";
+      } else if (card.dataset.mindfulHidden === "1") {
+        card.style.display = card.dataset.mindfulDisplay || "";
+        delete card.dataset.mindfulHidden;
+        delete card.dataset.mindfulDisplay;
+      }
     }
   }
 
   const observer = new MutationObserver(() => {
-    if (!blockShorts) return;
+    if (!blockShorts && blockedChannels.length === 0 && blockedKeywords.length === 0) return;
     window.clearTimeout(hideTimer);
     hideTimer = window.setTimeout(hideShelves, 300);
   });
 
-  function setBlocking(enabled) {
+  function setBlocking(enabled, preferences = {}) {
     blockShorts = enabled === true;
-    if (blockShorts) {
+    blockedChannels = normalizeFilterList(preferences.blockedChannels);
+    blockedKeywords = normalizeFilterList(preferences.blockedKeywords);
+    const filtering = blockShorts || blockedChannels.length > 0 || blockedKeywords.length > 0;
+    if (filtering) {
       hideShelves();
       if (!observing && document.documentElement) {
         observer.observe(document.documentElement, { childList: true, subtree: true });
@@ -210,17 +220,42 @@
     restoreShelves();
   }
 
+  function normalizeFilterList(value) {
+    if (!Array.isArray(value)) return [];
+    return [...new Set(value
+      .filter((item) => typeof item === "string")
+      .map((item) => item.trim().toLowerCase())
+      .filter((item) => item.length > 0 && item.length <= 80))].slice(0, 100);
+  }
+
+  function cardText(card) {
+    return (card.innerText || card.textContent || "").toLowerCase();
+  }
+
+  function matchesContentFilter(card) {
+    if (blockedChannels.length === 0 && blockedKeywords.length === 0) return false;
+    const text = cardText(card);
+    if (blockedKeywords.some((keyword) => text.includes(keyword))) return true;
+    const channelText = Array.from(card.querySelectorAll("a"))
+      .map((link) => (link.innerText || link.textContent || "").trim().toLowerCase())
+      .filter(Boolean)
+      .join(" ");
+    return blockedChannels.some((channel) => channelText === channel || channelText.includes(channel));
+  }
+
   function readPreference() {
     if (!runtimeAlive()) return;
     chrome.storage.local.get(STORAGE_KEY, (data) => {
       if (chrome.runtime.lastError) return;
-      setBlocking(data?.[STORAGE_KEY]?.preferences?.blockShorts === true);
+      const preferences = data?.[STORAGE_KEY]?.preferences || {};
+      setBlocking(preferences.blockShorts === true, preferences);
     });
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes[STORAGE_KEY]) return;
-    setBlocking(changes[STORAGE_KEY].newValue?.preferences?.blockShorts === true);
+    const preferences = changes[STORAGE_KEY].newValue?.preferences || {};
+    setBlocking(preferences.blockShorts === true, preferences);
   });
 
   window.addEventListener("pointerdown", () => {

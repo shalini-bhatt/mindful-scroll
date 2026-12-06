@@ -39,9 +39,14 @@ const privacySummary = document.getElementById("privacySummary");
 const privacyFooter = document.getElementById("privacyFooter");
 const clearLocalActivityButton = document.getElementById("clearLocalActivity");
 const clearActivityStatus = document.getElementById("clearActivityStatus");
+const blockedChannelsInput = document.getElementById("blockedChannels");
+const blockedKeywordsInput = document.getElementById("blockedKeywords");
+const saveFiltersButton = document.getElementById("saveFilters");
+const filterStatus = document.getElementById("filterStatus");
 
 let snapshotRequestPending = false;
 let clearActivityArmedUntil = 0;
+let filterDraft = false;
 
 function validSnapshot(snapshot) {
   const validMetrics = (value) => value
@@ -51,9 +56,12 @@ function validSnapshot(snapshot) {
     && ["shortsPlayed", "videosPlayed", "sessions"].every((key) =>
       Number.isSafeInteger(value[key]) && value[key] >= 0)
     && typeof value.blockShorts === "boolean";
+  const validFilters = (value) => !value
+    || (Array.isArray(value.blockedChannels) && Array.isArray(value.blockedKeywords));
   return validMetrics(snapshot)
     && (snapshot.latestRecordedDay == null
-      || (validMetrics(snapshot.latestRecordedDay) && /^\d{4}-\d{2}-\d{2}$/.test(snapshot.latestRecordedDay.date)));
+      || (validMetrics(snapshot.latestRecordedDay) && /^\d{4}-\d{2}-\d{2}$/.test(snapshot.latestRecordedDay.date)))
+    && validFilters(snapshot);
 }
 
 function hasActivity(snapshot) {
@@ -115,6 +123,15 @@ function showSnapshot(snapshot) {
   toggle.checked = snapshot.blockShorts;
   toggle.disabled = false;
   toggleStatus.textContent = snapshot.blockShorts ? "On" : "Off";
+  if (!filterDraft) {
+    blockedChannelsInput.value = Array.isArray(snapshot.blockedChannels)
+      ? snapshot.blockedChannels.join(", ")
+      : "";
+    blockedKeywordsInput.value = Array.isArray(snapshot.blockedKeywords)
+      ? snapshot.blockedKeywords.join(", ")
+      : "";
+  }
+
   if (showingHistory) {
     const historyDate = displayDate(data.date);
     dateLabel.textContent = historyDate;
@@ -434,3 +451,44 @@ exportButton.addEventListener("click", () => {
     }
   });
 });
+
+saveFiltersButton.addEventListener("click", () => {
+  const parseList = (value) => [...new Set(value
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0 && item.length <= 80))].slice(0, 100);
+  const blockedChannels = parseList(blockedChannelsInput.value);
+  const blockedKeywords = parseList(blockedKeywordsInput.value);
+
+  saveFiltersButton.disabled = true;
+  filterStatus.textContent = "Saving filters…";
+  chrome.runtime.sendMessage({
+    type: MSG.SET_CONTENT_FILTERS,
+    blockedChannels,
+    blockedKeywords,
+  }, (response) => {
+    saveFiltersButton.disabled = false;
+    if (chrome.runtime.lastError || response?.ok !== true) {
+      filterStatus.textContent = chrome.runtime.lastError
+        ? `Could not save filters: ${chrome.runtime.lastError.message}`
+        : "Could not save filters on this device.";
+      return;
+    }
+    blockedChannelsInput.value = response.blockedChannels.join(", ");
+    blockedKeywordsInput.value = response.blockedKeywords.join(", ");
+    filterDraft = false;
+    filterStatus.textContent = "Content filters saved.";
+  });
+});
+
+blockedChannelsInput.addEventListener("input", () => {
+  filterDraft = true;
+  filterStatus.textContent = "Unsaved changes.";
+});
+
+blockedKeywordsInput.addEventListener("input", () => {
+  filterDraft = true;
+  filterStatus.textContent = "Unsaved changes.";
+});
+
+//# sourceMappingURL=popup.js.map
