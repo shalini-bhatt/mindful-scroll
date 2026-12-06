@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   sendPasswordRecovery,
+  signInWithGoogle,
   signInWithSupabase,
   updateSupabasePassword,
 } from './auth-operations'
@@ -38,5 +39,28 @@ describe('Supabase password authentication operations', () => {
     const failedUpdate = vi.fn(async () => ({ error: new Error('update rejected') }))
     await expect(updateSupabasePassword({ updateUser: failedUpdate }, 'new-password'))
       .resolves.toBe('update rejected')
+  })
+})
+
+describe('Supabase Google authentication', () => {
+  it('starts Google OAuth at the current origin auth callback', async () => {
+    const signInWithOAuth = vi.fn(async () => ({ error: null }))
+
+    await expect(signInWithGoogle({ signInWithOAuth }, 'https://mindscroll.example'))
+      .resolves.toBeNull()
+    expect(signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'google',
+      options: { redirectTo: 'https://mindscroll.example/auth/callback' },
+    })
+  })
+
+  it('returns understandable failures without changing the existing password flow', async () => {
+    const signInWithOAuth = vi.fn(async () => ({ error: { message: 'Provider is disabled' } }))
+    await expect(signInWithGoogle({ signInWithOAuth }, 'https://mindscroll.example'))
+      .resolves.toBe('Provider is disabled')
+
+    const rejected = vi.fn(async () => { throw new Error('network unavailable') })
+    await expect(signInWithGoogle({ signInWithOAuth: rejected }, 'https://mindscroll.example'))
+      .resolves.toBe('network unavailable')
   })
 })

@@ -2,6 +2,13 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 let client: SupabaseClient | null = null
 
+export const SUPABASE_AUTH_OPTIONS = {
+  persistSession: true,
+  autoRefreshToken: true,
+  detectSessionInUrl: false,
+  flowType: 'pkce' as const,
+}
+
 export function keyLooksLikeServiceRole(key: string): boolean {
   if (key.startsWith('sb_secret_')) return true
   const parts = key.split('.')
@@ -35,12 +42,7 @@ export function getSupabase(): SupabaseClient | null {
   if (!isSupabaseConfigured()) return null
   if (!client) {
     client = createClient(import.meta.env.VITE_SUPABASE_URL!.trim(), import.meta.env.VITE_SUPABASE_ANON_KEY!.trim(), {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: false,
-        flowType: 'pkce',
-      },
+      auth: SUPABASE_AUTH_OPTIONS,
     })
   }
   return client

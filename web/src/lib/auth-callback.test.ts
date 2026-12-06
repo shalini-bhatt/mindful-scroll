@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { resolveAuthCallback, type AuthCallbackClient } from './auth-callback'
+import { authCallbackErrorMessage, resolveAuthCallback, type AuthCallbackClient } from './auth-callback'
 
 const session = { user: { id: 'user-123' } }
 
@@ -14,6 +14,14 @@ function makeAuth(overrides: Partial<AuthCallbackClient> = {}): AuthCallbackClie
 }
 
 describe('Supabase authentication callbacks', () => {
+  it('provides safe, actionable messages for OAuth cancellation and provider errors', () => {
+    expect(authCallbackErrorMessage(new URL('https://app.example/auth/callback?error=access_denied')))
+      .toMatch(/cancelled/)
+    expect(authCallbackErrorMessage(new URL('https://app.example/auth/callback?error_code=server_error')))
+      .toMatch(/could not complete sign-in/)
+    expect(authCallbackErrorMessage(new URL('https://app.example/auth/callback?code=pkce-code'))).toBeNull()
+  })
+
   it('exchanges PKCE credentials and recognizes recovery from Supabase verifier metadata', async () => {
     const exchangeCodeForSession = vi.fn(async (_code: string, _flowId?: string) => ({
       session,

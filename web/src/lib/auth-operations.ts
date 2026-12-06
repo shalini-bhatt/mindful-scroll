@@ -14,6 +14,25 @@ type PasswordUpdateClient = {
   updateUser: (attributes: { password: string }) => Promise<AuthOperationResult>
 }
 
+type OAuthClient = {
+  signInWithOAuth: (input: {
+    provider: 'google'
+    options: { redirectTo: string }
+  }) => Promise<AuthOperationResult>
+}
+
+export async function signInWithGoogle(auth: OAuthClient, origin: string): Promise<string | null> {
+  try {
+    const { error } = await auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: authCallbackUrl(origin) },
+    })
+    return error ? safeAuthErrorMessage(error, 'Could not start Google sign-in. Please try again.') : null
+  } catch (error) {
+    return safeAuthErrorMessage(error, 'Could not start Google sign-in. Please try again.')
+  }
+}
+
 export async function signInWithSupabase(
   auth: PasswordSignInClient,
   email: string,

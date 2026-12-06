@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   Info,
+  LoaderCircle,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -39,7 +40,7 @@ import {
   markPasswordRecoverySession,
   passwordConfirmationError,
 } from './lib/auth'
-import { resolveAuthCallback, type AuthCallbackClient } from './lib/auth-callback'
+import { authCallbackErrorMessage, resolveAuthCallback, type AuthCallbackClient } from './lib/auth-callback'
 import { analyzeAttention } from './lib/attention'
 import { formatDay, formatDuration, formatPercent, localDateKey } from './lib/dates'
 import { summarizeExtensionData } from './lib/extension-metrics'
@@ -343,6 +344,7 @@ export function AuthCallbackPage() {
   const processing = useRef(false)
   const [message, setMessage] = useState('Checking your secure sign-in link…')
   const [error, setError] = useState('')
+  const [errorKind, setErrorKind] = useState<'provider' | 'link' | ''>('')
   const [destination, setDestination] = useState<{ path: '/app' | '/reset'; userId: string } | null>(null)
 
   useEffect(() => {
@@ -418,7 +420,14 @@ export function AuthCallbackPage() {
         }
       } catch {
         clearPasswordRecoverySession()
-        setError('This link could not be verified. It may be expired, already used, missing recovery credentials, or opened in another browser. Request a new link and open it here.')
+        const providerMessage = authCallbackErrorMessage(callbackUrl)
+        if (providerMessage) {
+          setErrorKind('provider')
+          setError(providerMessage)
+        } else {
+          setErrorKind('link')
+          setError('This link could not be verified. It may be expired, already used, missing recovery credentials, or opened in another browser. Request a new link and open it here.')
+        }
       }
     }
 
@@ -436,7 +445,7 @@ export function AuthCallbackPage() {
           <div className="mt-6 flex flex-col gap-3">
             {error ? (
               <>
-                <Link className="text-center text-sm text-accent hover:text-ink" to="/reset">Request a new password reset link</Link>
+                {errorKind === 'link' ? <Link className="text-center text-sm text-accent hover:text-ink" to="/reset">Request a new password reset link</Link> : null}
                 <Link className="text-center text-sm text-accent hover:text-ink" to="/login">Back to sign in</Link>
               </>
             ) : null}
@@ -448,7 +457,7 @@ export function AuthCallbackPage() {
 }
 
 export function AccessPage({ mode }: { mode: 'login' | 'signup' }) {
-  const { authMode, configError, signIn, signUp, startDemo } = useApp()
+  const { authMode, configError, signIn, signInWithGoogle, signUp, startDemo } = useApp()
   const navigate = useNavigate()
   const location = useLocation()
   const [name, setName] = useState('')
@@ -459,21 +468,31 @@ export function AccessPage({ mode }: { mode: 'login' | 'signup' }) {
     ? location.state.authMessage
     : ''
   const [feedback, setFeedback] = useState(initialMessage)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'email' | 'google' | null>(null)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFeedback('')
-    setBusy(true)
+    setBusy('email')
     const message = mode === 'signup'
       ? await signUp({ name, email, password })
       : await signIn({ email, password })
-    setBusy(false)
+    setBusy(null)
     if (message) {
       setFeedback(message)
       return
     }
     navigate('/app')
+  }
+
+  async function continueWithGoogle() {
+    setFeedback('')
+    setBusy('google')
+    const message = await signInWithGoogle()
+    if (message) {
+      setBusy(null)
+      setFeedback(message)
+    }
   }
 
   function exploreDemo() {
@@ -514,6 +533,28 @@ export function AccessPage({ mode }: { mode: 'login' | 'signup' }) {
           </p>
           {configError ? <div className="mt-4"><Banner tone="warn">{configError}</Banner></div> : null}
           {feedback ? <div className="mt-4"><Banner tone="warn">{feedback}</Banner></div> : null}
+          <button
+            aria-busy={busy === 'google'}
+            className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-3 rounded-xl border border-[#dadce0] bg-white px-4 py-2.5 text-sm font-medium text-[#3c4043] shadow-sm transition hover:bg-[#f8faff] hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lavender disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={busy !== null}
+            onClick={() => void continueWithGoogle()}
+            type="button"
+          >
+            {busy === 'google' ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" size={18} />
+            ) : (
+              <svg aria-hidden="true" height="18" viewBox="0 0 48 48" width="18">
+                <path d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z" fill="#4285F4" />
+                <path d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.2A20 20 0 0 0 24 44Z" fill="#34A853" />
+                <path d="M12.6 27.7a12 12 0 0 1 0-7.4v-5.2H5.8a20 20 0 0 0 0 17.8l6.8-5.2Z" fill="#FBBC05" />
+                <path d="M24 11.9c3 0 5.7 1 7.8 3.1l5.9-5.9C34.1 5.8 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.2c1.6-4.8 6.1-8.4 11.4-8.4Z" fill="#EA4335" />
+              </svg>
+            )}
+            {busy === 'google' ? 'Connecting to Google…' : 'Continue with Google'}
+          </button>
+          <div className="my-5 flex items-center gap-3 text-[10px] tracking-[0.16em] text-muted uppercase">
+            <span className="h-px flex-1 bg-line" /> or use email <span className="h-px flex-1 bg-line" />
+          </div>
           <form className="mt-6 space-y-4" onSubmit={(event) => void submit(event)}>
             {mode === 'signup' ? (
               <Field label="Name">
@@ -526,8 +567,8 @@ export function AccessPage({ mode }: { mode: 'login' | 'signup' }) {
             <Field label="Password" hint={mode === 'signup' ? 'Use at least 8 characters.' : undefined}>
               <input autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} className={controlClass} minLength={mode === 'signup' ? 8 : undefined} required type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
             </Field>
-            <Button className="w-full" disabled={busy} type="submit">
-              {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
+            <Button className="w-full" disabled={busy !== null} type="submit">
+              {busy === 'email' ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
               <ArrowRight size={16} aria-hidden="true" />
             </Button>
           </form>

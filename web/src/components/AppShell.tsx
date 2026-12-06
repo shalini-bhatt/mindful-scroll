@@ -57,7 +57,13 @@ export function AppShell() {
         </aside>
         <main className="min-w-0 pb-8">
           <div className="journal-topbar mb-7 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-            <p className="text-xs text-muted sm:text-sm">{user?.isDemo ? 'Sample workspace' : user?.name || user?.email}</p>
+            <div className="flex min-w-0 items-center gap-2 text-xs text-muted sm:text-sm">
+              {user?.avatarUrl ? <img alt="" className="h-7 w-7 rounded-full border border-line object-cover" referrerPolicy="no-referrer" src={user.avatarUrl} /> : null}
+              <div className="min-w-0">
+                <p className="truncate">{user?.isDemo ? 'Sample workspace' : user?.name || user?.email}</p>
+                {user?.email ? <p className="truncate text-[11px] text-muted">{user.email}</p> : null}
+              </div>
+            </div>
             <div className="flex items-center gap-3">
               <span className="journal-source-badge inline-flex items-center gap-2 rounded-full border border-line bg-paper-2 px-3 py-1.5 text-xs text-muted">
                 <span className={`h-1.5 w-1.5 rounded-full ${bundle?.dataMode === 'empty' ? 'bg-[#b8b2c1]' : bundle?.dataMode === 'demo' ? 'bg-[#a78bce]' : 'bg-[#78977f]'}`} />

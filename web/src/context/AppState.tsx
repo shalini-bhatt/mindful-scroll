@@ -10,9 +10,11 @@ import {
 } from '../lib/auth'
 import {
   sendPasswordRecovery,
+  signInWithGoogle as startGoogleSignIn,
   signInWithSupabase,
   updateSupabasePassword,
 } from '../lib/auth-operations'
+import { publicAuthProfile } from '../lib/auth-profile'
 import {
   createPairingChallenge,
   deleteCloudAccount,
@@ -38,7 +40,7 @@ import {
   type UserBundle,
 } from '../lib/types'
 
-export type AuthUser = { id: string; email: string; name: string; isDemo?: boolean }
+export type AuthUser = { id: string; email: string; name: string; avatarUrl?: string | null; isDemo?: boolean }
 
 type AppContextValue = {
   ready: boolean
@@ -56,6 +58,7 @@ type AppContextValue = {
   clearNotice: () => void
   signUp: (input: { name: string; email: string; password: string }) => Promise<string | null>
   signIn: (input: { email: string; password: string }) => Promise<string | null>
+  signInWithGoogle: () => Promise<string | null>
   startDemo: () => void
   signOut: () => Promise<string | null>
   resetPassword: (email: string, password?: string) => Promise<string | null>
@@ -178,11 +181,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setReady(true)
         return
       }
-      const name = String(sessionUser.user_metadata?.display_name || '')
+      const email = sessionUser.email || ''
+      const profile = publicAuthProfile(email, sessionUser.user_metadata)
       const store = loadStore()
       adopt(
-        { id: sessionUser.id, email: sessionUser.email || '', name },
-        readBundle(store, sessionUser.id, name),
+        { id: sessionUser.id, email, ...profile },
+        readBundle(store, sessionUser.id, profile.name),
       )
       setReady(true)
     }
@@ -364,6 +368,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveStore(store)
       adopt({ id: existing.id, email: existing.email, name: existing.name }, readBundle(store, existing.id, existing.name))
       return null
+    },
+    async signInWithGoogle() {
+      demoSession.current = false
+      clearPasswordRecoverySession()
+      const supabase = getSupabase()
+      if (!supabase) return 'Google sign-in requires a configured Supabase project.'
+      return startGoogleSignIn(supabase.auth, window.location.origin)
     },
     startDemo() {
       demoSession.current = true

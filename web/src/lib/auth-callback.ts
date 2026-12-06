@@ -17,6 +17,17 @@ export type AuthCallbackResult =
   | { kind: 'confirmed' }
   | { kind: 'authenticated'; userId: string; recovery: boolean }
 
+export function authCallbackErrorMessage(callbackUrl: URL): string | null {
+  const params = callbackUrl.searchParams
+  const hashParams = new URLSearchParams(callbackUrl.hash.replace(/^#/, ''))
+  const error = params.get('error_code') ?? params.get('error') ?? hashParams.get('error_code') ?? hashParams.get('error')
+  if (!error) return null
+  if (error === 'access_denied' || error === 'user_cancelled') {
+    return 'Google sign-in was cancelled. You can try again or use email and password.'
+  }
+  return 'Google could not complete sign-in. Please try again or use email and password.'
+}
+
 function isEmailOtpType(value: string | null): value is EmailOtpType {
   return value === 'signup'
     || value === 'invite'
