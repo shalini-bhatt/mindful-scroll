@@ -35,6 +35,7 @@ import {
   initialAuthCallbackUrl,
   isPasswordRecoverySession,
   markPasswordRecoverySession,
+  passwordConfirmationError,
 } from './lib/auth'
 import { resolveAuthCallback, type AuthCallbackClient } from './lib/auth-callback'
 import { analyzeAttention } from './lib/attention'
@@ -260,17 +261,26 @@ export function AuthCallbackPage() {
       window.history.replaceState(window.history.state, '', '/auth/callback')
       try {
         const auth: AuthCallbackClient = {
-          getSession: async () => {
-            const { data, error: authError } = await supabase.auth.getSession()
-            return { session: data.session ? { user: { id: data.session.user.id } } : null, error: authError }
-          },
           verifyOtp: async (input) => {
             const { data, error: authError } = await supabase.auth.verifyOtp(input)
             return { session: data.session ? { user: { id: data.session.user.id } } : null, error: authError }
           },
-          exchangeCodeForSession: async (code) => {
-            const { data, error: authError } = await supabase.auth.exchangeCodeForSession(code)
-            return { session: data.session ? { user: { id: data.session.user.id } } : null, error: authError }
+          exchangeCodeForSession: async (code, flowId) => {
+            const { data, error: authError } = flowId
+              ? await supabase.auth.exchangeCodeForSession(code, { flowId })
+              : await supabase.auth.exchangeCodeForSession(code)
+            const responseData: unknown = data
+            const redirectType = typeof responseData === 'object'
+              && responseData !== null
+              && 'redirectType' in responseData
+              && typeof responseData.redirectType === 'string'
+              ? responseData.redirectType
+              : null
+            return {
+              session: data.session ? { user: { id: data.session.user.id } } : null,
+              redirectType,
+              error: authError,
+            }
           },
           setSession: async (tokens) => {
             const { data, error: authError } = await supabase.auth.setSession(tokens)
@@ -302,7 +312,8 @@ export function AuthCallbackPage() {
           setDestination({ path: '/app', userId: result.userId })
         }
       } catch {
-        setError('This sign-in link is invalid, expired, or has already been used. Request a new link and try again.')
+        clearPasswordRecoverySession()
+        setError('This link could not be verified. It may be expired, already used, missing recovery credentials, or opened in another browser. Request a new link and open it here.')
       }
     }
 
@@ -404,7 +415,7 @@ export function AccessPage({ mode }: { mode: 'login' | 'signup' }) {
               <input autoComplete="email" className={controlClass} required type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
             </Field>
             <Field label="Password" hint={mode === 'signup' ? 'Use at least 8 characters.' : undefined}>
-              <input autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} className={controlClass} minLength={8} required type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+              <input autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} className={controlClass} minLength={mode === 'signup' ? 8 : undefined} required type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
             </Field>
             <Button className="w-full" disabled={busy} type="submit">
               {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
@@ -443,6 +454,7 @@ export function ResetPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [feedback, setFeedback] = useState('')
   const [busy, setBusy] = useState(false)
   const recoveryMarker = hasPasswordRecoveryMarker()
@@ -455,6 +467,12 @@ export function ResetPage() {
     setBusy(true)
     setFeedback('')
     if (canUpdatePassword) {
+      const validationError = passwordConfirmationError(password, passwordConfirmation)
+      if (validationError) {
+        setBusy(false)
+        setFeedback(validationError)
+        return
+      }
       const error = await updatePassword(password)
       setBusy(false)
       if (error) {
@@ -492,7 +510,7 @@ export function ResetPage() {
             {canUpdatePassword
               ? 'Enter a new password for your account.'
               : authMode === 'supabase'
-                ? 'We will send a secure password reset link if the address is registered.'
+                ? 'We will send a secure password reset link if the address is registered. To choose a new password, open the latest email link in this browser.'
                 : 'Local accounts can only be reset in this browser.'}
           </p>
           {feedback ? <div className="mt-4"><Banner>{feedback}</Banner></div> : null}
@@ -506,9 +524,14 @@ export function ResetPage() {
           ) : (
             <form className="mt-6 space-y-4" onSubmit={(event) => void submit(event)}>
               {canUpdatePassword ? (
-                <Field label="New password" hint="Use at least 8 characters.">
-                  <input autoComplete="new-password" className={controlClass} minLength={8} required type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
-                </Field>
+                <>
+                  <Field label="New password" hint="Use at least 8 characters.">
+                    <input autoComplete="new-password" className={controlClass} minLength={8} required type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+                  </Field>
+                  <Field label="Confirm new password">
+                    <input autoComplete="new-password" className={controlClass} minLength={8} required type="password" value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} />
+                  </Field>
+                </>
               ) : (
                 <>
                   <Field label="Email">

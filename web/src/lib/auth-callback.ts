@@ -3,9 +3,12 @@ export type EmailOtpType = 'signup' | 'invite' | 'magiclink' | 'recovery' | 'ema
 type CallbackSession = { user: { id: string } }
 
 export type AuthCallbackClient = {
-  getSession: () => Promise<{ session: CallbackSession | null; error: Error | null }>
   verifyOtp: (input: { token_hash: string; type: EmailOtpType }) => Promise<{ session: CallbackSession | null; error: Error | null }>
-  exchangeCodeForSession: (code: string) => Promise<{ session: CallbackSession | null; error: Error | null }>
+  exchangeCodeForSession: (code: string, flowId?: string) => Promise<{
+    session: CallbackSession | null
+    redirectType?: string | null
+    error: Error | null
+  }>
   setSession: (tokens: { access_token: string; refresh_token: string }) => Promise<{ session: CallbackSession | null; error: Error | null }>
   getUser: () => Promise<{ user: { id: string } | null; error: Error | null }>
 }
@@ -30,40 +33,50 @@ export async function resolveAuthCallback(
   const params = callbackUrl.searchParams
   const hashParams = new URLSearchParams(callbackUrl.hash.replace(/^#/, ''))
   const callbackType = params.get('type') ?? hashParams.get('type')
-  const recovery = params.get('next') === '/reset' || callbackType === 'recovery'
+  const requestsRecovery = params.get('next') === '/reset' || callbackType === 'recovery'
   const tokenHash = params.get('token_hash')
   const code = params.get('code')
+  const flowId = params.get('sb_flow_id') ?? undefined
   const accessToken = hashParams.get('access_token')
   const refreshToken = hashParams.get('refresh_token')
   const hasAuthCredential = Boolean(tokenHash || code || (accessToken && refreshToken))
 
-  if (params.has('error') || hashParams.has('error')) {
+  if (
+    params.has('error')
+    || params.has('error_code')
+    || params.has('error_description')
+    || hashParams.has('error')
+    || hashParams.has('error_code')
+    || hashParams.has('error_description')
+  ) {
     throw new Error('The authentication provider rejected this callback.')
   }
 
   let session: CallbackSession | null = null
+  let recovery = false
   if (tokenHash) {
     if (!isEmailOtpType(callbackType)) throw new Error('Unsupported confirmation link type.')
     const result = await auth.verifyOtp({ token_hash: tokenHash, type: callbackType })
     if (result.error) throw result.error
     session = result.session
+    recovery = callbackType === 'recovery'
+  } else if (code) {
+    const exchanged = flowId
+      ? await auth.exchangeCodeForSession(code, flowId)
+      : await auth.exchangeCodeForSession(code)
+    if (exchanged.error) throw exchanged.error
+    session = exchanged.session
+    recovery = exchanged.redirectType === 'recovery'
+  } else if (accessToken && refreshToken) {
+    const restored = await auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    })
+    if (restored.error) throw restored.error
+    session = restored.session
+    recovery = callbackType === 'recovery'
   } else {
-    const current = await auth.getSession()
-    if (current.error) throw current.error
-    session = current.session
-
-    if (!session && code) {
-      const exchanged = await auth.exchangeCodeForSession(code)
-      if (exchanged.error) throw exchanged.error
-      session = exchanged.session
-    } else if (!session && accessToken && refreshToken) {
-      const restored = await auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      })
-      if (restored.error) throw restored.error
-      session = restored.session
-    }
+    throw new Error('This callback is missing its authentication credentials.')
   }
 
   if (!session) {
@@ -73,8 +86,11 @@ export async function resolveAuthCallback(
     throw new Error('No valid session was established by this link.')
   }
 
-  if (recovery && (!hasAuthCredential || (callbackType && callbackType !== 'recovery'))) {
+  if (requestsRecovery && !recovery) {
     throw new Error('A valid password recovery link is required.')
+  }
+  if (recovery && callbackType && callbackType !== 'recovery') {
+    throw new Error('The authentication callback type does not match the recovery link.')
   }
 
   const currentUser = await auth.getUser()

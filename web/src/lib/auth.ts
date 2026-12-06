@@ -52,6 +52,34 @@ export function clearPasswordRecoverySession(): void {
   }
 }
 
+export function updateRecoveryMarkerForAuthEvent(event: string, userId: string | null): void {
+  if (event === 'PASSWORD_RECOVERY' && userId) {
+    markPasswordRecoverySession(userId)
+  } else if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || !userId) {
+    clearPasswordRecoverySession()
+  }
+}
+
+export function shouldAdoptRestoredAuthSession(authEventVersion: number): boolean {
+  return authEventVersion === 0
+}
+
+export function passwordConfirmationError(password: string, confirmation: string): string | null {
+  if (password.length < 8) return 'Use at least 8 characters.'
+  if (password !== confirmation) return 'The passwords do not match.'
+  return null
+}
+
+export function safeAuthErrorMessage(error: unknown, fallback: string): string {
+  if (typeof error !== 'object' || error === null) return fallback
+  if ('code' in error && error.code === 'invalid_credentials') return 'Email or password is incorrect.'
+  if ('code' in error && error.code === 'email_not_confirmed') return 'Confirm your email before signing in.'
+  if ('code' in error && error.code === 'over_email_send_rate_limit') {
+    return 'Too many recovery emails were requested. Wait before requesting another reset link.'
+  }
+  return 'message' in error && typeof error.message === 'string' ? error.message : fallback
+}
+
 export function emailLooksValid(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(email))
 }
